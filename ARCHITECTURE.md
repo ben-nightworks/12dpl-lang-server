@@ -442,6 +442,15 @@ registerFormattingProvider({ connection, documents });
 
 A second process entry, bundled to `server/out/mcpServer.js`, that serves the **12dPL Macro Assistant** to MCP clients over stdio. The client registers it with VS Code through `lm.registerMcpServerDefinitionProvider` (`client/src/mcpFeature.ts`) and runs it on the editor's own Node runtime (`process.execPath` with `ELECTRON_RUN_AS_NODE`). Settings reach it as `TWELVEDPL_MCP_*` environment variables (`mcp/config.ts`).
 
+Clients outside VS Code (GitHub Copilot CLI, Claude Code, Claude Desktop) have no API an extension can register with, so `client/src/mcpClients.ts` edits their user-level config files. The extension activates on `onStartupFinished` for this, and starts the language client only when the first 12dPL document opens, so a window without 12dPL files does not run the language server. Decisions:
+
+- **A launcher, not the server path.** The entry runs `12dpl-mcp-launcher.js` in the extension's global storage. It starts the newest installed copy of the extension (skipping folders listed in the extensions folder's `.obsolete`), so an update does not break the entry before the extension next activates. Pointing at `server/out/mcpServer.js` directly was rejected: the folder name carries the version and is deleted after an update.
+- **`node` from PATH first.** `process.execPath` moves when the editor is reinstalled elsewhere (a user install replaced by a system install, for example), which left existing entries broken. The editor's runtime is the fallback when there is no Node 18+ on PATH.
+- **No version or workspace folder in the entry.** The launcher sets the version from the copy it starts, and other clients run in their own working directory, so the entry only changes when the runtime or a user-level setting changes.
+- **Only our entry, only when ours.** An entry is ours when it runs the launcher or an installed copy's `mcpServer.js`; any other `12dpl-macro-assistant` entry is left alone, a file that is not a JSON object is never rewritten, and each write keeps `<file>.12dpl-backup` and replaces the file by rename.
+- **User settings only.** The client configs are per user, so they follow the user-level `12dpl.mcp.*` values; a workspace value affects VS Code Chat only. Development and test hosts never register automatically.
+- **Removal.** Turning `12dpl.mcp.enabled` or a `12dpl.mcp.clients.*` setting off removes the entry, and the `vscode:uninstall` hook (`client/src/mcpUninstall.ts`, bundled to `client/out/uninstall.js`) removes it when the extension is uninstalled.
+
 It reuses the service layer rather than duplicating it:
 
 - `MacroValidator` builds `DocumentService` → `IncludeService` → `DiagnosticService` around a one-document store, so a macro is validated (includes and all) exactly as an open editor tab is, then adds `gotchaRules` — static checks for mistakes that compile cleanly but fail inside 12d Model.

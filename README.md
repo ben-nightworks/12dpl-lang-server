@@ -157,7 +157,13 @@ It also provides the `create_macro` and `review_macro` prompts, and serves each 
 
 **Add your own knowledge:** list folders in `12dpl.mcp.knowledgePaths`, for example a macro workspace with a `docs/` folder and example macros. Markdown files become searchable docs, `.4dm`/`.h` files become examples, and a root `CLAUDE.md` or `docs/*.md` replaces the bundled copy.
 
-**Other MCP clients (Claude Code, Claude Desktop):** run **“12dPL: Copy MCP Server Configuration”** and paste the result into the client's MCP configuration. The path includes the extension version, so copy it again after the extension updates.
+**Other MCP clients (GitHub Copilot CLI, Claude Code, Claude Desktop):** the extension registers the Macro Assistant with them automatically when they are installed, and keeps the entry up to date. Restart a client after it is added. The entry runs a small launcher kept in the extension's global storage, which starts the newest installed copy of the extension, so it keeps working after updates. It uses `node` from your PATH (Node 18 or later), or VS Code's own runtime when there is none.
+
+- Turn the server on or off with `12dpl.mcp.enabled` or **"12dPL: Turn MCP Server On/Off"**. When it is off, it is removed from VS Code Chat and from every client it was added to.
+- Choose the clients with `12dpl.mcp.clients.copilotCli`, `12dpl.mcp.clients.claudeCode` and `12dpl.mcp.clients.claudeDesktop`. Turning one off removes the entry from that client.
+- Run **"12dPL: Register MCP Server with Copilot CLI and Claude"** to register again now; the **12dPL Macro Assistant** output shows what was changed in each config file.
+- Only the `12dpl-macro-assistant` entry is changed. An entry with that name that the extension did not write (for example one you pointed at a source checkout) is left alone, a config file that is not valid JSON is never rewritten, and the previous file is kept as `<file>.12dpl-backup`. Uninstalling the extension removes the entries it added.
+- For any other MCP client, run **"12dPL: Copy MCP Server Configuration"** and paste the result into its configuration.
 
 ---
 
@@ -177,7 +183,9 @@ There are a few available settings that are defined for the language server that
 - 12dpl.indentSize 
 	- Indent size (spaces) used by the 12dPL formatter.
 - 12dpl.mcp.enabled 
-	- Offer the 12dPL Macro Assistant MCP server to chat in VS Code. It uses the `12dpl.compiler.*` settings when compiling.
+	- Turn the 12dPL Macro Assistant MCP server on or off, for VS Code Chat and for the other MCP clients below. It uses the `12dpl.compiler.*` settings when compiling.
+- 12dpl.mcp.clients.copilotCli / 12dpl.mcp.clients.claudeCode / 12dpl.mcp.clients.claudeDesktop 
+	- Register the Macro Assistant with GitHub Copilot CLI, Claude Code and Claude Desktop when they are installed (all on by default). Turning one off removes it from that client.
 - 12dpl.mcp.knowledgePaths 
 	- Extra folders for the Macro Assistant to learn from (docs and example macros). Supports `${workspaceFolder}` and `${userHome}`.
 - langServer.maxNumberOfProblems 

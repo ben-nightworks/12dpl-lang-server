@@ -25,6 +25,9 @@
 		"vscode": "^1.82.0"
 	},
 	"main": "./client/out/extension",
+	"activationEvents": [
+		"onStartupFinished"
+	],
 	"contributes": {
 		"configurationDefaults": {
 			"[12dpl]": {
@@ -55,6 +58,14 @@
 			{
 				"command": "12dpl.copyMcpServerConfig",
 				"title": "12dPL: Copy MCP Server Configuration"
+			},
+			{
+				"command": "12dpl.registerMcpServer",
+				"title": "12dPL: Register MCP Server with Copilot CLI and Claude"
+			},
+			{
+				"command": "12dpl.toggleMcpServer",
+				"title": "12dPL: Turn MCP Server On/Off"
 			}
 		],
 		"mcpServerDefinitionProviders": [
@@ -278,7 +289,25 @@
 					"scope": "window",
 					"type": "boolean",
 					"default": true,
-					"description": "Offer the 12dPL Macro Assistant MCP server to chat in VS Code (requires VS Code 1.101 or later). It gives agents the macro-writing guides, function lookup, validation, cc4d compiling and project scaffolding."
+					"description": "Turn the 12dPL Macro Assistant MCP server on or off. When on, it is offered to chat in VS Code (requires VS Code 1.101 or later) and registered with the MCP clients enabled under 12dpl.mcp.clients; when off, it is removed from them. It gives agents the macro-writing guides, function lookup, validation, cc4d compiling and project scaffolding. Other clients follow the user setting, not a workspace one."
+				},
+				"12dpl.mcp.clients.copilotCli": {
+					"scope": "application",
+					"type": "boolean",
+					"default": true,
+					"description": "Register the 12dPL Macro Assistant with GitHub Copilot CLI (~/.copilot/mcp-config.json, or $COPILOT_HOME) when it is installed. Turn off to remove it."
+				},
+				"12dpl.mcp.clients.claudeCode": {
+					"scope": "application",
+					"type": "boolean",
+					"default": true,
+					"description": "Register the 12dPL Macro Assistant with Claude Code (the user-scope servers in ~/.claude.json, or $CLAUDE_CONFIG_DIR) when it is installed. Turn off to remove it."
+				},
+				"12dpl.mcp.clients.claudeDesktop": {
+					"scope": "application",
+					"type": "boolean",
+					"default": true,
+					"description": "Register the 12dPL Macro Assistant with Claude Desktop (claude_desktop_config.json) when it is installed. Turn off to remove it."
 				},
 				"12dpl.mcp.knowledgePaths": {
 					"scope": "window",
@@ -329,6 +358,7 @@
 	},
 	"scripts": {
 		"vscode:prepublish": "bun run bundle",
+		"vscode:uninstall": "node ./client/out/uninstall.js",
 		"bundle": "bun scripts/bundle.ts",
 		"publish": "vsce publish --no-dependencies",
 		"publish:pre-release": "vsce publish --pre-release --no-dependencies",

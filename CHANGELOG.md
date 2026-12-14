@@ -493,6 +493,15 @@ Release of [v1.3.0] to the VS Code Marketplace.
 
 ## [Unreleased]
 
+### New Features
+- **MCP registration for Copilot CLI and Claude**: The 12dPL Macro Assistant now registers itself with GitHub Copilot CLI, Claude Code and Claude Desktop when they are installed, and removes itself when the extension is uninstalled. Each client can be turned off with `12dpl.mcp.clients.*`, and `12dpl.mcp.enabled` (or "12dPL: Turn MCP Server On/Off") turns the server on or off everywhere. "12dPL: Register MCP Server with Copilot CLI and Claude" registers again on demand.
+
+### Bug Fixes
+- **MCP entries broke after updates**: Configurations for other MCP clients pointed at the versioned extension folder and the VS Code executable, so they stopped working when the extension updated or VS Code was reinstalled elsewhere. They now run a launcher that finds the installed extension, using `node` from PATH when available. "12dPL: Copy MCP Server Configuration" produces the same lasting entry.
+
+### Changed
+- The extension activates at startup so it can keep the MCP registrations up to date; the language server starts only when a 12dPL file is opened.
+
 ---
 # Template
 

@@ -1,8 +1,9 @@
 /**
  * esbuild-based bundler for the 12dPL VS Code extension.
  *
- * Produces three single-file CJS bundles:
+ * Produces four single-file CJS bundles:
  *   client/out/extension.js  — the VS Code extension host entry
+ *   client/out/uninstall.js  — the vscode:uninstall hook (removes MCP client entries)
  *   server/out/server.js     — the language server process entry
  *   server/out/mcpServer.js  — the MCP server process entry (macro assistant)
  *
@@ -53,6 +54,14 @@ await build({
 	external: ['vscode'],
 });
 console.log('✓ Client bundled → client/out/extension.js');
+
+// ── Bundle the uninstall hook (package.json "vscode:uninstall") ─────────────
+await build({
+	...shared,
+	entryPoints: [join(root, 'client/src/mcpUninstall.ts')],
+	outfile: join(root, 'client/out/uninstall.js'),
+});
+console.log('✓ Uninstall hook bundled → client/out/uninstall.js');
 
 // ── Bundle server ────────────────────────────────────────────────────────────
 await build({
