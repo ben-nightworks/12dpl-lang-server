@@ -15,6 +15,7 @@ export const MCP_ENV = {
 	compilerPath: 'TWELVEDPL_MCP_COMPILER_PATH',
 	includePaths: 'TWELVEDPL_MCP_INCLUDE_PATHS',
 	knowledgePaths: 'TWELVEDPL_MCP_KNOWLEDGE_PATHS',
+	dynamicArrayNullReminder: 'TWELVEDPL_MCP_DYNAMIC_ARRAY_NULL_REMINDER',
 } as const;
 
 /** Same default as the `12dpl.compiler.path` setting. */
@@ -29,6 +30,8 @@ export interface McpConfig {
 	includePaths: string[];
 	/** Extra knowledge folders, variables resolved. */
 	knowledgePaths: string[];
+	/** Whether the dynamic array Null() reminder is enabled. */
+	dynamicArrayNullReminder: boolean;
 }
 
 /** Accepts a JSON array of strings or a `;`-separated list. */
@@ -60,6 +63,10 @@ export function readMcpConfig(env: NodeJS.ProcessEnv = process.env): McpConfig {
 		compilerFolder: env[MCP_ENV.compilerPath]?.trim() || DEFAULT_COMPILER_FOLDER,
 		includePaths: parsePathList(env[MCP_ENV.includePaths]),
 		knowledgePaths,
+		dynamicArrayNullReminder:
+		env[MCP_ENV.dynamicArrayNullReminder] === undefined
+			? true
+			: env[MCP_ENV.dynamicArrayNullReminder]?.trim().toLowerCase() === 'true',
 	};
 }
 
