@@ -12,6 +12,7 @@ const MCP_ENV = {
 	compilerPath: 'TWELVEDPL_MCP_COMPILER_PATH',
 	includePaths: 'TWELVEDPL_MCP_INCLUDE_PATHS',
 	knowledgePaths: 'TWELVEDPL_MCP_KNOWLEDGE_PATHS',
+	dynamicArrayNullReminder: 'TWELVEDPL_MCP_DYNAMIC_ARRAY_NULL_REMINDER',
 } as const;
 
 function stringList(value: unknown): string[] {
@@ -20,14 +21,26 @@ function stringList(value: unknown): string[] {
 
 /** The 12dpl.* settings the MCP server needs, as environment variables. */
 function serverEnvironment(context: ExtensionContext): Record<string, string> {
-	const config = workspace.getConfiguration('12dpl');
-	return {
-		[MCP_ENV.version]: String(context.extension.packageJSON.version ?? ''),
-		[MCP_ENV.workspaceFolder]: workspace.workspaceFolders?.[0]?.uri.fsPath ?? '',
-		[MCP_ENV.compilerPath]: String(config.get<string>('compiler.path') ?? '').trim(),
-		[MCP_ENV.includePaths]: JSON.stringify(stringList(config.get('compiler.includePaths'))),
-		[MCP_ENV.knowledgePaths]: JSON.stringify(stringList(config.get('mcp.knowledgePaths'))),
-	};
+    const config = workspace.getConfiguration('12dpl');
+	// Read diagnostic settings in the context of the workspace folder.
+	// MCP configuration is workspace-level rather than document-specific.
+	const diagnosticConfig = workspace.getConfiguration(
+		'12dpl.diagnostics',
+		workspace.workspaceFolders?.[0]?.uri ?? null
+	);
+    return {
+        [MCP_ENV.version]: String(context.extension.packageJSON.version ?? ''),
+        [MCP_ENV.workspaceFolder]: workspace.workspaceFolders?.[0]?.uri.fsPath ?? '',
+        [MCP_ENV.compilerPath]: String(config.get<string>('compiler.path') ?? '').trim(),
+        [MCP_ENV.includePaths]: JSON.stringify(stringList(config.get('compiler.includePaths'))),
+        [MCP_ENV.knowledgePaths]: JSON.stringify(stringList(config.get('mcp.knowledgePaths'))),
+
+        // Pass the dynamic array Null() reminder setting to the MCP process.
+        // Defaults to true when the user has not configured the setting.
+        [MCP_ENV.dynamicArrayNullReminder]: String(
+			diagnosticConfig.get<boolean>('dynamicArrayNullReminder', true)
+		),
+    };
 }
 
 export function registerMcpFeatures(context: ExtensionContext) {
@@ -62,7 +75,11 @@ export function registerMcpFeatures(context: ExtensionContext) {
 	context.subscriptions.push(definitionsChanged);
 	context.subscriptions.push(
 		workspace.onDidChangeConfiguration((e) => {
-			if (e.affectsConfiguration('12dpl.mcp') || e.affectsConfiguration('12dpl.compiler')) {
+			if (
+				e.affectsConfiguration('12dpl.mcp') ||
+				e.affectsConfiguration('12dpl.compiler') ||
+				e.affectsConfiguration('12dpl.diagnostics')
+			) {
 				definitionsChanged.fire();
 			}
 		})

@@ -27,11 +27,24 @@ import type { FunctionSignatureMap, OverloadReturnType } from '../core/validator
 import type { KnownSymbols, ParameterSymbolInfo } from '../core/types';
 
 export class DiagnosticService {
-	constructor(
-		private readonly documentService: DocumentService,
-		private readonly includeService: IncludeService,
-		private readonly prototypeService: PrototypeService
-	) {}
+    constructor(
+        private readonly documentService: DocumentService,
+        private readonly includeService: IncludeService,
+        private readonly prototypeService: PrototypeService,
+
+        /**
+         * Determines whether the dynamic array Null() reminder should be shown.
+         *
+         * The callback receives the document URI so that resource-specific
+         * VS Code settings can be respected.
+         *
+         * Defaults to true so the reminder remains enabled unless explicitly
+         * disabled through configuration.
+         */
+        private readonly showDynamicArrayNullReminder: (
+            uri: string
+        ) => boolean | Promise<boolean> = () => true
+    ) {}
 
 	/** Returns all diagnostics for a document. Single entry point. */
 	async validate(uri: string): Promise<Diagnostic[]> {
@@ -136,11 +149,20 @@ export class DiagnosticService {
 			diagnostics.push(...logicalConditionDiagnostics);
 
 			// 3k. Dynamic array Null reminder (issue #107)
-			const dynamicArrayNullDiagnostics = validateDynamicArrayNull(
-				parseResult.tree,
-				parseResult.conditionalLines
-			);
-			diagnostics.push(...dynamicArrayNullDiagnostics);
+			//
+			// Only run this diagnostic when the corresponding configuration
+			// setting is enabled.
+			//
+			// The setting defaults to true, but users can disable it through
+			// VS Code settings.
+			if (await this.showDynamicArrayNullReminder(uri)) {
+				const dynamicArrayNullDiagnostics = validateDynamicArrayNull(
+					parseResult.tree,
+					parseResult.conditionalLines
+				);
+
+				diagnostics.push(...dynamicArrayNullDiagnostics);
+			}
 
 			// 3l. Unused local variable detection
 			const unusedVariableDiagnostics = validateUnusedVariables(

@@ -101,7 +101,15 @@ export class MacroValidator {
 		const documentService = new DocumentService(documents);
 		const includeDirs = resolveIncludeDirs(this.config, fsPath);
 		const includeService = new IncludeService(documentService, documents, async () => includeDirs);
-		const diagnosticService = new DiagnosticService(documentService, includeService, this.prototypeService);
+		const diagnosticService = new DiagnosticService(
+			documentService,
+			includeService,
+			this.prototypeService,
+
+			// Use the dynamic array Null() reminder setting passed
+			// to the MCP server through its environment configuration.
+			() => this.config.dynamicArrayNullReminder
+		);
 
 		await this.catalog.ready();
 		const lspDiagnostics = await diagnosticService.validate(uri);

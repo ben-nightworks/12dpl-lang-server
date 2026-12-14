@@ -90,7 +90,23 @@ async function getIncludeDirs(uri: string): Promise<string[]> {
 }
 
 const includeService = new IncludeService(documentService, documents, getIncludeDirs);
-const diagnosticService = new DiagnosticService(documentService, includeService, prototypeService);
+const diagnosticService = new DiagnosticService(
+    documentService,
+    includeService,
+    prototypeService,
+
+    // Read the setting for the specific document being validated.
+    async (uri: string): Promise<boolean> => {
+        const config: any = await connection.workspace.getConfiguration({
+            scopeUri: uri,
+            section: '12dpl'
+        });
+
+        // Only disable the reminder when the setting is explicitly false.
+        // If the setting is missing, use true as the default.
+        return config?.diagnostics?.dynamicArrayNullReminder !== false;
+    }
+);
 const symbolResolver = new SymbolResolver(documentService, includeService, prototypeService);
 
 // ─── Capability negotiation ─────────────────────────────────────────────────
