@@ -17,6 +17,7 @@ import {
 } from 'vscode-languageclient/node';
 
 let client: LanguageClient;
+let clientStarted = false;
 
 /** VS Code extension activation entrypoint. Registers LSP client and compile commands. */
 export function activate(context: ExtensionContext) {
@@ -58,7 +59,9 @@ export function activate(context: ExtensionContext) {
 		}
 	};
 
-	// Create the language client and start the client.
+	// Create the language client. It starts with the first 12dPL document, because the
+	// extension also activates at startup (to register the MCP server with other clients)
+	// and a window without 12dPL files should not run the language server.
 	client = new LanguageClient(
 		'12dpl',
 		'12d Programming Language Server',
@@ -66,12 +69,27 @@ export function activate(context: ExtensionContext) {
 		clientOptions
 	);
 
-	// Start the client. This will also launch the server
-	client.start();
+	const startClient = () => {
+		if (!clientStarted) {
+			clientStarted = true;
+			void client.start();
+		}
+	};
+	if (workspace.textDocuments.some((doc) => doc.languageId === '12dpl')) {
+		startClient();
+	} else {
+		const listener = workspace.onDidOpenTextDocument((doc) => {
+			if (doc.languageId === '12dpl') {
+				listener.dispose();
+				startClient();
+			}
+		});
+		context.subscriptions.push(listener);
+	}
 }
 
 export function deactivate(): Thenable<void> | undefined {
-	if (!client) {
+	if (!client || !clientStarted) {
 		return undefined;
 	}
 	return client.stop();
