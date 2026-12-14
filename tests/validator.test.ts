@@ -4,7 +4,10 @@ import { describe, expect, test } from "bun:test";
 import { parse, expandObjectLikeMacros, stripConditionalDirectives } from "../server/src/core/parsePipeline";
 import { collectSymbolTable, deriveViews, parseDefines } from "../server/src/core/symbolCollector";
 import { validateVariableRedeclarations, validateFunctionRedeclarations, validateUndeclaredIdentifiers, validateDeprecatedCalls, validateVoidFunctionReturnValues, FunctionSignatureMap, validateFunctionArguments, validateReturnStatements, validateArraySize } from "../server/src/core/validators";
-import type { OverloadReturnType } from "../server/src/core/validators";
+import type {
+        OverloadReturnType,
+        FunctionOverloadReturnMap
+} from "../server/src/core/validators";
 import type { SymbolDeclaration, KnownSymbols, DerivedSymbolViews, ParameterSymbolInfo } from "../server/src/core/types";
 
 // The core validators return vscode-languageserver Diagnostic objects.
@@ -2349,11 +2352,32 @@ void Create_text(Text text, Real x, Real y, Textstyle_Data txtstyl, Model model)
 
 // ─── Function argument validation (#45) ─────────────────────────────────────
 
-function ValidateFunctionArgs(text: string, externalSignatures: FunctionSignatureMap = new Map(), externalReturnTypes: Map<string, string> = new Map()): Diagnostic[] {
-	const result = parse(text);
-	const synErrs = syntaxDiagnostics(result);
-	if (synErrs.length > 0) return synErrs;
-	return validateFunctionArguments(result.tree, externalSignatures, externalReturnTypes) as Diagnostic[];
+/**
+ * Runs function argument validation against a supplied 12dPL code sample.
+ *
+ * @param text - Source code to parse and validate.
+ * @param externalSignatures - Function parameter signatures from external sources.
+ * @param externalReturnTypes - Legacy flattened function return types.
+ * @param externalOverloadReturnTypes - Return types associated with individual overloads.
+ * @returns Diagnostics produced by function argument validation.
+ */
+function ValidateFunctionArgs(
+        text: string,
+        externalSignatures: FunctionSignatureMap = new Map(),
+        externalReturnTypes: Map<string, string> = new Map(),
+        externalOverloadReturnTypes: FunctionOverloadReturnMap = new Map()
+): Diagnostic[] {
+        const result = parse(text);
+        const synErrs = syntaxDiagnostics(result);
+
+        if (synErrs.length > 0) return synErrs;
+
+        return validateFunctionArguments(
+                result.tree,
+                externalSignatures,
+                externalReturnTypes,
+                externalOverloadReturnTypes
+        ) as Diagnostic[];
 }
 
 describe("Function argument validation (#45)", () => {
@@ -2770,6 +2794,178 @@ void main()
 		const diagnostics = ValidateFunctionArgs(code, externalSigs, externalReturnTypes);
 		expect(diagnostics.length).toBe(0);
 	});
+test("resolves nested function return type using the matching overload", () => {
+                const externalSignatures: FunctionSignatureMap = new Map();
+
+                externalSignatures.set("Get_item", [
+                        [
+                                { name: "bits", type: "Dynamic_Integer" },
+                                { name: "item_num", type: "Integer" }
+                        ],
+                        [
+                                { name: "bits", type: "Dynamic_Text" },
+                                { name: "item_num", type: "Integer" }
+                        ]
+                ]);
+
+                const externalOverloadReturnTypes: FunctionOverloadReturnMap = new Map();
+
+                externalOverloadReturnTypes.set("Get_item", [
+                        {
+                                parameters: [
+                                        { name: "bits", type: "Dynamic_Integer" },
+                                        { name: "item_num", type: "Integer" }
+                                ],
+                                returnType: "Integer"
+                        },
+                        {
+                                parameters: [
+                                        { name: "bits", type: "Dynamic_Text" },
+                                        { name: "item_num", type: "Integer" }
+                                ],
+                                returnType: "Text"
+                        }
+                ]);
+
+                const code = `
+void From_text(Text value, Integer column)
+{
+}
+
+void main()
+{
+        Dynamic_Text bits;
+        Integer col;
+
+        From_text(Get_item(bits, 2), col);
+}
+`;
+
+                const diagnostics = ValidateFunctionArgs(
+                        code,
+                        externalSignatures,
+                        new Map(),
+                        externalOverloadReturnTypes
+                );
+
+                expect(diagnostics.length).toBe(0);
+        });
+
+        test("detects nested function return type mismatch using the matching overload", () => {
+                const externalSignatures: FunctionSignatureMap = new Map();
+
+                externalSignatures.set("Get_item", [
+                        [
+                                { name: "bits", type: "Dynamic_Integer" },
+                                { name: "item_num", type: "Integer" }
+                        ],
+                        [
+                                { name: "bits", type: "Dynamic_Text" },
+                                { name: "item_num", type: "Integer" }
+                        ]
+                ]);
+
+                const externalOverloadReturnTypes: FunctionOverloadReturnMap = new Map();
+
+                externalOverloadReturnTypes.set("Get_item", [
+                        {
+                                parameters: [
+                                        { name: "bits", type: "Dynamic_Integer" },
+                                        { name: "item_num", type: "Integer" }
+                                ],
+                                returnType: "Integer"
+                        },
+                        {
+                                parameters: [
+                                        { name: "bits", type: "Dynamic_Text" },
+                                        { name: "item_num", type: "Integer" }
+                                ],
+                                returnType: "Text"
+                        }
+                ]);
+
+                const code = `
+void From_text(Text value, Integer column)
+{
+}
+
+void main()
+{
+        Dynamic_Integer bits;
+        Integer col;
+
+        From_text(Get_item(bits, 2), col);
+}
+`;
+
+                const diagnostics = ValidateFunctionArgs(
+                        code,
+                        externalSignatures,
+                        new Map(),
+                        externalOverloadReturnTypes
+                );
+
+                expect(diagnostics.length).toBe(1);
+                expect(diagnostics[0].message).toContain("mismatch");
+        });
+
+        test("does not guess return type when nested function overload is ambiguous", () => {
+                const externalSignatures: FunctionSignatureMap = new Map();
+
+                externalSignatures.set("Get_item", [
+                        [
+                                { name: "bits", type: "Dynamic_Integer" },
+                                { name: "item_num", type: "Integer" }
+                        ],
+                        [
+                                { name: "bits", type: "Dynamic_Text" },
+                                { name: "item_num", type: "Integer" }
+                        ]
+                ]);
+
+                const externalOverloadReturnTypes: FunctionOverloadReturnMap = new Map();
+
+                externalOverloadReturnTypes.set("Get_item", [
+                        {
+                                parameters: [
+                                        { name: "bits", type: "Dynamic_Integer" },
+                                        { name: "item_num", type: "Integer" }
+                                ],
+                                returnType: "Integer"
+                        },
+                        {
+                                parameters: [
+                                        { name: "bits", type: "Dynamic_Text" },
+                                        { name: "item_num", type: "Integer" }
+                                ],
+                                returnType: "Text"
+                        }
+                ]);
+
+                const code = `
+void From_text(Text value, Integer column)
+{
+}
+
+void main()
+{
+        Integer col;
+
+        From_text(Get_item(bits, 2), col);
+}
+`;
+
+                const diagnostics = ValidateFunctionArgs(
+                        code,
+                        externalSignatures,
+                        new Map(),
+                        externalOverloadReturnTypes
+                );
+
+                // The inner call's argument type is unknown, so its overload
+                // cannot be determined reliably. Do not report a false mismatch.
+                expect(diagnostics.length).toBe(0);
+        });
 
 	test("allows Integer return type promoted to Real in argument position", () => {
 		const code = `

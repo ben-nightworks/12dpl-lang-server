@@ -23,7 +23,11 @@ import { validateVariableRedeclarations,
 	validateLogicalConditions,
 	validateDynamicArrayNull,
 	validateUnusedVariables} from '../core/validators';
-import type { FunctionSignatureMap, OverloadReturnType } from '../core/validators';
+import type {
+        FunctionSignatureMap,
+        FunctionOverloadReturnMap,
+        OverloadReturnType
+} from '../core/validators';
 import type { KnownSymbols, ParameterSymbolInfo } from '../core/types';
 
 export class DiagnosticService {
@@ -114,10 +118,15 @@ export class DiagnosticService {
 			const functionSignatures = await this.buildFunctionSignatures(uri);
 			const functionReturnTypes = await this.buildFunctionReturnTypes(uri);
 			const simpleReturnTypes = this.flattenReturnTypes(functionReturnTypes);
+
+			// Build overload-aware return signatures for nested function-call resolution.
+			const overloadReturnTypes = await this.buildFunctionOverloadReturnTypes(uri);
+
 			const argDiagnostics = validateFunctionArguments(
-				parseResult.tree,
-				functionSignatures,
-				simpleReturnTypes
+					parseResult.tree,
+					functionSignatures,
+					simpleReturnTypes,
+					overloadReturnTypes
 			);
 			diagnostics.push(...argDiagnostics);
 
@@ -325,5 +334,106 @@ export class DiagnosticService {
 			}
 		}
 		return signatures;
+	}
+
+	/**
+	 * Builds overload-aware return signatures for nested function-call
+	 * argument resolution.
+	 *
+	 * Unlike buildFunctionReturnTypes(), this method retains the complete
+	 * parameter definitions alongside each return type. This allows the
+	 * argument validator to identify the correct overload when multiple
+	 * overloads have the same parameter count but different parameter types.
+	 *
+	 * Sources:
+	 * - Built-in function prototypes.
+	 * - Functions declared in the current document.
+	 * - Functions declared in included files.
+	 *
+	 * @param uri - URI of the document being validated.
+	 * @returns Function names mapped to their parameter and return signatures.
+	 */
+	private async buildFunctionOverloadReturnTypes(
+			uri: string
+	): Promise<FunctionOverloadReturnMap> {
+			const signatures: FunctionOverloadReturnMap = new Map();
+
+			/**
+			 * Adds one complete function overload to the map.
+			 */
+			const addOverload = (
+					name: string,
+					parameters: ParameterSymbolInfo[],
+					returnType: string
+			): void => {
+					const existing = signatures.get(name) ?? [];
+
+					existing.push({
+							parameters,
+							returnType
+					});
+
+					signatures.set(name, existing);
+			};
+
+			// Built-in function prototypes.
+			for (const name of this.prototypeService.getAllNames()) {
+					const overloads = this.prototypeService.getPrototypes(name);
+
+					for (const overload of overloads) {
+							addOverload(
+									name,
+									overload.parameters.map(parameter => ({
+											name: parameter.name,
+											type: parameter.type,
+											byRef: false,
+											isArray: false
+									})),
+									overload.returnType
+							);
+					}
+			}
+
+			// Functions declared in the current document.
+			const docViews = this.documentService.getDerivedViews(uri);
+
+			if (docViews) {
+					for (const [name, declarations] of docViews.allFunctions) {
+							for (const declaration of declarations) {
+									if (declaration.returnType) {
+											addOverload(
+													name,
+													declaration.params ?? [],
+													declaration.returnType
+											);
+									}
+							}
+					}
+			}
+
+			// Functions declared in included files.
+			const includeFiles = await this.includeService.getIncludeFiles(uri);
+
+			for (const includeFsPath of includeFiles) {
+					const views = this.documentService.getDerivedViewsForFsPath(
+							includeFsPath
+					);
+
+					if (views) {
+							for (const [name, declarations] of views.exportedFunctions) {
+									for (const declaration of declarations) {
+											if (declaration.returnType) {
+													addOverload(
+															name,
+															declaration.params ?? [],
+															declaration.returnType
+													);
+											}
+									}
+							}
+					}
+			}
+
+			return signatures;
 	}
 }
